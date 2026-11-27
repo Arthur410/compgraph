@@ -278,6 +278,8 @@ class GLWidget(QOpenGLWidget):
 
     # Function called on update (via update or on size change)
     def paintGL(self):
+        gl.glDisable(gl.GL_SCISSOR_TEST)
+        gl.glClear(gl.GL_COLOR_BUFFER_BIT | gl.GL_DEPTH_BUFFER_BIT)
         # Call the rendering function
         if self.function is not None:
             self.function()

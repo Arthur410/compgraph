@@ -31,7 +31,8 @@ def main(iterations, axiom, rules, angle, length=8, size=2, y_offset=0,
 
     # Настройка положения черепашки в центре экрана
     t.up()
-    t.goto(-150, -150)  # Центр экрана
+    t.goto(-150 + x_offset, -150 + y_offset)  # Центр экрана
+    t.setheading(offset_angle)
     t.down()
 
     t.speed(0)
@@ -59,16 +60,17 @@ def recursive_string(string, iterations):
 
     return result
 
-# Пример использования:
-initial_string = "F"
-num_iterations = 8
-real_iterations = num_iterations - 1;
-result = recursive_string(initial_string, real_iterations)
-print(result)
+if __name__ == "__main__":
+    # Пример использования:
+    initial_string = "F"
+    num_iterations = 8
+    real_iterations = num_iterations - 1
+    result = recursive_string(initial_string, real_iterations)
+    print(result)
 
-axiom = "F"
-rules = {"F": result}
-iterations = 1
-angle = 45
+    axiom = "F"
+    rules = {"F": result}
+    iterations = 1
+    angle = 45
 
-main(iterations, axiom, rules, angle)
+    main(iterations, axiom, rules, angle)

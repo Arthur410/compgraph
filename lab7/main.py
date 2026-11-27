@@ -2,18 +2,16 @@ import glfw
 from OpenGL.GL import *
 from OpenGL.GLU import *
 import numpy as np
-from OpenGL.arrays import vbo
 import ctypes
+
+from mesh import load_obj, subdivide
 
 # Глобальные переменные для управления камерой и загруженными данными
 gCamAng = 0.
 gCamHeight = 3.
-vertices = None
-normals = None
-faces = None
-dropped = 0
 modeFlag = 0
 distanceFromOrigin = 45
+aspect_ratio = 1.0
 currentProjection = 0  # 0: перспективная, 1: ортогональная
 currentReflectionType = 0  # 0: нет, 1: диффузное, 2: зеркальное, 3: фоновое
 
@@ -39,119 +37,21 @@ def toggle_light_type():
 
 # Функция обратного вызова для загрузки .obj файла
 def dropCallback(window, paths):
-    global vertices, normals, faces, dropped, gVertexArraySeparate
-    numberOfFacesWith3Vertices = 0
-    numberOfFacesWith4Vertices = 0
-    numberOfFacesWithMoreThan4Vertices = 0
-    dropped = 1
-    fileName = paths[0].split('\\')[-1]
-
-    with open(paths[0]) as f:
-        lines = f.readlines()
-        vStrings = [x.strip('v') for x in lines if x.startswith('v ')]
-        vertices = convertVertices(vStrings)
-        if np.amax(vertices) <= 1.2:
-            vertices /= np.amax(vertices)
-        else:
-            vertices /= np.amax(vertices) / 2
-        vnStrings = [x.strip('vn') for x in lines if x.startswith('vn')]
-        if not vnStrings:
-            normals = fillNormalsArray(len(vStrings))
-        else:
-            normals = convertVertices(vnStrings)
-        faces = [x.strip('f') for x in lines if x.startswith('f')]
-    for face in faces:
-        if len(face.split()) == 3:
-            numberOfFacesWith3Vertices += 1
-        elif len(face.split()) == 4:
-            numberOfFacesWith4Vertices += 1
-        else:
-            numberOfFacesWithMoreThan4Vertices += 1
-    print("Имя файла:", fileName, "\nОбщее количество граней:", len(faces),
-          "\nКоличество граней с 3 вершинами:", numberOfFacesWith3Vertices,
-          "\nКоличество граней с 4 вершинами:", numberOfFacesWith4Vertices,
-          "\nКоличество граней с более чем 4 вершинами:", numberOfFacesWithMoreThan4Vertices)
-
-    if numberOfFacesWith4Vertices > 0 or numberOfFacesWithMoreThan4Vertices > 0:
-        faces = triangulate()
-    gVertexArraySeparate = createVertexArraySeparate()
-
-
-# Функция для вычисления нормалей вершин
-def fillNormalsArray(numberOfVertices):
-    normals = np.zeros((numberOfVertices, 3))
-    i = 0
-    for vertice in vertices:
-        normals[i] = normalized(vertice)
-        i += 1
-    return normals
-
-
-# Функция для преобразования строк вершин в массив numpy
-def convertVertices(verticesStrings):
-    v = np.zeros((len(verticesStrings), 3))
-    i = 0
-    for vertice in verticesStrings:
-        j = 0
-        for t in vertice.split():
-            try:
-                v[i][j] = (float(t))
-            except ValueError:
-                pass
-            j += 1
-        i += 1
-    return v
-
-
-# Функция для триангуляции многоугольников
-def triangulate():
-    facesList = []
-    nPolygons = []
-    for face in faces:
-        if (len(face.split()) >= 4):
-            nPolygons.append(face)
-        else:
-            facesList.append(face)
-    for face in nPolygons:
-        for i in range(1, len(face.split()) - 1):
-            seq = [str(face.split()[0]), str(face.split()[i]), str(face.split()[i + 1])]
-            string = ' '.join(seq)
-            facesList.append(string)
-    return facesList
-
-
-# Функция для создания массива вершин и нормалей
-def createVertexArraySeparate():
-    global vertices, normals, faces
-    varr = np.zeros((len(faces) * 6, 3), 'float32')
-    i = 0
-    normalsIndex = 0
-    verticeIndex = 0
-    for face in faces:
-        for f in face.split():
-            if '//' in f:
-                verticeIndex = int(f.split('//')[0]) - 1
-                normalsIndex = int(f.split('//')[1]) - 1
-            elif '/' in f:
-                if len(f.split('/')) == 2:
-                    verticeIndex = int(f.split('/')[0]) - 1
-                    normalsIndex = int(f.split('/')[0]) - 1
-                else:
-                    verticeIndex = int(f.split('/')[0]) - 1
-                    normalsIndex = int(f.split('/')[2]) - 1
-            else:
-                verticeIndex = int(f.split()[0]) - 1
-                normalsIndex = int(f.split()[0]) - 1
-            varr[i] = normals[normalsIndex]
-            varr[i + 1] = vertices[verticeIndex]
-            i += 2
-
-    return varr
+    global mesh_buffer
+    if not paths:
+        return
+    try:
+        next_mesh = load_obj(paths[0])
+    except (OSError, ValueError) as error:
+        print(f"Не удалось загрузить OBJ: {error}")
+        return
+    mesh_buffer = next_mesh
+    print(f"Загружено треугольников: {len(mesh_buffer)}")
 
 
 # Функция для отрисовки сцены
-def render(ang):
-    global gCamAng, gCamHeight, distanceFromOrigin, currentLightModel, dropped, currentProjection, currentReflectionType
+def render():
+    global gCamAng, gCamHeight, distanceFromOrigin, currentLightModel, currentProjection, currentReflectionType
     global light_colors, current_material_index
 
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
@@ -161,9 +61,9 @@ def render(ang):
     glLoadIdentity()
 
     if currentProjection == 0:
-        gluPerspective(distanceFromOrigin, 1, 1, 10)  # Перспективная проекция
+        gluPerspective(distanceFromOrigin, aspect_ratio, 1, 10)  # Перспективная проекция
     else:
-        glOrtho(-5, 5, -5, 5, 1, 10)  # Ортогональная проекция
+        glOrtho(-5 * aspect_ratio, 5 * aspect_ratio, -5, 5, 1, 10)  # Ортогональная проекция
 
     glMatrixMode(GL_MODELVIEW)
     glLoadIdentity()
@@ -216,7 +116,7 @@ def render(ang):
 
     # Отрисовка объекта
     glPushMatrix()
-    if dropped == 1:
+    if mesh_buffer is not None:
         draw_glDrawArray()
     glPopMatrix()
 
@@ -224,13 +124,14 @@ def render(ang):
 
 # Функция для отрисовки объекта
 def draw_glDrawArray():
-    global gVertexArraySeparate
-    varr = gVertexArraySeparate
+    varr = mesh_buffer.reshape(-1, 3)
     glEnableClientState(GL_VERTEX_ARRAY)
     glEnableClientState(GL_NORMAL_ARRAY)
     glNormalPointer(GL_FLOAT, 6 * varr.itemsize, varr)
     glVertexPointer(3, GL_FLOAT, 6 * varr.itemsize, ctypes.c_void_p(varr.ctypes.data + 3 * varr.itemsize))
-    glDrawArrays(GL_TRIANGLES, 0, int(varr.size / 6))
+    glDrawArrays(GL_TRIANGLES, 0, len(mesh_buffer) * 3)
+    glDisableClientState(GL_NORMAL_ARRAY)
+    glDisableClientState(GL_VERTEX_ARRAY)
 
 
 # Функция для отрисовки координатной оси
@@ -249,41 +150,19 @@ def drawFrame():
 
 
 def increase_detail():
-    global gVertexArraySeparate, faces, normals, vertices
-    print('Увеличиваем количество вершин')
-    new_faces = []
-    new_vertices = vertices.copy()
-    for face in faces:
-        v1, v2, v3 = [int(idx.split('/')[0]) - 1 for idx in face.split()]
-        # Найдем середины сторон треугольника
-        v12 = (new_vertices[v1] + new_vertices[v2]) / 2
-        v23 = (new_vertices[v2] + new_vertices[v3]) / 2
-        v31 = (new_vertices[v3] + new_vertices[v1]) / 2
-        # Добавим новые вершины в массив вершин
-        new_vertices = np.vstack([new_vertices, v12, v23, v31])
-        # Добавим новые треугольники
-        new_faces.append(f"{v1+1} {len(new_vertices)-2+1} {len(new_vertices)-1+1}")
-        new_faces.append(f"{len(new_vertices)-2+1} {v2+1} {len(new_vertices)-1+1}")
-        new_faces.append(f"{len(new_vertices)-2+1} {len(new_vertices)-1+1} {v3+1}")
-    vertices = new_vertices
-    faces = new_faces
-    # Обновим массив нормалей и вершин
-    normals = fillNormalsArray(len(vertices))
+    global mesh_buffer
+    if mesh_buffer is not None:
+        try:
+            mesh_buffer = subdivide(mesh_buffer)
+        except ValueError as error:
+            print(error)
 
-    # Обновим массив вершин и нормалей
-    gVertexArraySeparate = createVertexArraySeparate()
 
 def decrease_detail():
-    global gVertexArraySeparate, faces, normals, vertices
-    print('Уменьшаем количество вершин')
-    new_faces = []
-    new_vertices = vertices.copy()
-    for i, face in enumerate(faces):
-        if i % 2 == 0:
-            new_faces.append(face)
-    faces = new_faces
-    # Обновим массив вершин и нормалей
-    gVertexArraySeparate = createVertexArraySeparate()
+    global mesh_buffer
+    if mesh_buffer is not None:
+        mesh_buffer = np.ascontiguousarray(mesh_buffer[::2])
+
 
 def apply_light_settings():
     global current_light_type
@@ -332,7 +211,7 @@ def set_material(index):
 
 # Функция обработки клавиш
 def key_callback(window, key, scancode, action, mods):
-    global gCamAng, gCamHeight, modeFlag, currentLightModel, distanceFromOrigin, current_material_index, current_light_index, currentReflectionType, currentProjection, vertices, gVertexArraySeparate, normals, faces
+    global gCamAng, gCamHeight, modeFlag, currentLightModel, distanceFromOrigin, current_material_index, current_light_index, currentReflectionType, currentProjection
     # Определение шага для изменения размера
     step = 0.1
 
@@ -396,10 +275,10 @@ def key_callback(window, key, scancode, action, mods):
             if gCamHeight > -9:
                 gCamHeight += -.1
         elif key == glfw.KEY_Q:
-            if distanceFromOrigin > 0:
+            if distanceFromOrigin > 1:
                 distanceFromOrigin -= 1
         elif key == glfw.KEY_E:
-            if distanceFromOrigin < 180:
+            if distanceFromOrigin < 179:
                 distanceFromOrigin += 1
         elif key == glfw.KEY_V:
             gCamAng = 0.
@@ -425,7 +304,7 @@ def key_callback(window, key, scancode, action, mods):
         elif key == glfw.KEY_6:
             light_colors[current_light_index][0][2] = max(light_colors[current_light_index][0][2] - step, 0.0)
 
-gVertexArraySeparate = np.zeros((3, 3))
+mesh_buffer = None
 
 mouse_button_pressed = False  # переменная для отслеживания состояния нажатия кнопки мыши
 
@@ -433,10 +312,10 @@ def cursor_pos_callback(window, xpos, ypos):
     global gCamAng, mouse_button_pressed
     sensitivity = 0.1
     if mouse_button_pressed:  # проверяем, зажата ли кнопка мыши
-        dx = xpos - 320  # половина ширины окна
-        dy = ypos - 320  # половина высоты окна
+        width, height = glfw.get_window_size(window)
+        dx = xpos - width / 2  # половина ширины окна
         gCamAng += dx * sensitivity
-        glfw.set_cursor_pos(window, 320, 320)  # сбрасываем положение курсора в центр окна
+        glfw.set_cursor_pos(window, width / 2, height / 2)  # сбрасываем положение курсора в центр окна
 
 def mouse_button_callback(window, button, action, mods):
     global mouse_button_pressed
@@ -447,7 +326,6 @@ def mouse_button_callback(window, button, action, mods):
             mouse_button_pressed = False
 
 def main():
-    global gVertexArraySeparate
     if not glfw.init():
         return
     window = glfw.create_window(640, 640, '3D Obj File Viewer', None, None)
@@ -455,6 +333,7 @@ def main():
         glfw.terminate()
         return
     glfw.make_context_current(window)
+    framebuffer_size_callback(window, *glfw.get_framebuffer_size(window))
     glfw.set_key_callback(window, key_callback)
     glfw.set_framebuffer_size_callback(window, framebuffer_size_callback)
     glfw.set_drop_callback(window, dropCallback)
@@ -462,32 +341,20 @@ def main():
     glfw.set_input_mode(window, glfw.CURSOR, glfw.CURSOR_DISABLED)
     glfw.set_mouse_button_callback(window, mouse_button_callback)  # добавляем обратный вызов для отслеживания нажатия кнопки мыши
     glfw.swap_interval(1)
-    count = 0
     while not glfw.window_should_close(window):
         glfw.poll_events()
-        count += 1
-        ang = count % 360
-        render(ang)
-        count += 1
+        render()
         glfw.swap_buffers(window)
     glfw.terminate()
 
 
 
-# Функция для вычисления длины вектора
-def l2norm(v):
-    return np.sqrt(np.dot(v, v))
-
-
-# Функция для нормализации вектора
-def normalized(v):
-    l = l2norm(v)
-    return 1 / l * np.array(v)
-
-
 # Функция обратного вызова для изменения размера окна
 def framebuffer_size_callback(window, width, height):
-    glViewport(0, 0, width, height)
+    global aspect_ratio
+    if width > 0 and height > 0:
+        aspect_ratio = width / height
+        glViewport(0, 0, width, height)
 
 
 if __name__ == "__main__":

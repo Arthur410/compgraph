@@ -2,9 +2,7 @@ import numpy as np
 import tkinter as tk
 from tkinter import ttk
 
-RESOLUTION = 4
-RES_CHANGERATE = 2
-MOVSPEED = 300
+DEFAULT_RESOLUTION = 4
 
 class BezierCurveApp:
     def __init__(self, root):
@@ -13,12 +11,13 @@ class BezierCurveApp:
         self.canvas = tk.Canvas(root, width=800, height=600, bg='black')
         self.canvas.pack()
 
+        self.resolution = DEFAULT_RESOLUTION
         self.show_points = True
         self.points = np.array([[50, 50], [50, 150], [610, 300], [600, 600]])
         self.selected_point = None
 
         # Создаем метку для пояснения разрешения
-        self.resolution_label = tk.Label(root, text="Resolution: " + str(RESOLUTION))
+        self.resolution_label = tk.Label(root, text="Resolution: " + str(self.resolution))
         self.resolution_label.pack()
 
         # Создаем метку для вывода координат точек кривой
@@ -26,7 +25,7 @@ class BezierCurveApp:
         self.curve_points_label.pack()
 
         self.resolution_slider = ttk.Scale(root, from_=1, to=10, orient='horizontal', length=200)
-        self.resolution_slider.set(RESOLUTION)
+        self.resolution_slider.set(self.resolution)
         self.resolution_slider.pack()
         self.resolution_slider.bind("<ButtonRelease-1>", self.on_resolution_change)
 
@@ -39,7 +38,7 @@ class BezierCurveApp:
     def draw(self):
         self.canvas.delete("all")
 
-        bezier_curve = self.calc_bezier(self.points, RESOLUTION)
+        bezier_curve = self.calc_bezier(self.points, self.resolution)
         for i in range(len(bezier_curve) - 1):
             self.canvas.create_line(bezier_curve[i][0], bezier_curve[i][1],
                                     bezier_curve[i + 1][0], bezier_curve[i + 1][1],
@@ -97,9 +96,8 @@ class BezierCurveApp:
         return (a * p0[0] + t * p1[0], a * p0[1] + t * p1[1])
 
     def on_resolution_change(self, event):
-        global RESOLUTION
-        RESOLUTION = int(self.resolution_slider.get())
-        self.resolution_label.config(text="Resolution: " + str(RESOLUTION))  # Обновляем значение разрешения
+        self.resolution = int(self.resolution_slider.get())
+        self.resolution_label.config(text="Resolution: " + str(self.resolution))  # Обновляем значение разрешения
         self.draw()
 
 def main():

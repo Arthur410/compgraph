@@ -6,6 +6,7 @@ from math import cos, radians, sin
 
 class FractalAnimation:
     def __init__(self):
+        self.instructions = self.recursive_string("F", 7)
         self.angle_z = 180  # Начальный угол для начала с освещенной стороны
         self.light_angle = 0
         self.amplitude = 0.5  # Амплитуда изменения цвета
@@ -32,18 +33,13 @@ class FractalAnimation:
         return result
 
     def draw_fractal(self, angle, length):
-        initial_string = "F"
-        num_iterations = 8
-        real_iterations = num_iterations - 1
-        inst = self.recursive_string(initial_string, real_iterations)
-
         glPushMatrix()
         glTranslatef(0, 0, 0)  # Центр экрана
         glRotatef(self.angle_z, 0, 0.1, 0)  # Вращение вокруг оси Z
         glLineWidth(2.0)
         glBegin(GL_LINE_STRIP)
         x, y = 0, 0
-        for cmd in inst:
+        for cmd in self.instructions:
             if cmd == 'F':
                 x += length * cos(radians(angle))
                 y += length * sin(radians(angle))
